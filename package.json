@@ -27,6 +27,6 @@
     "aws-sdk-client-mock": "^4.1.0",
     "sst": "^4.17.2",
     "typescript": "^7.0.2",
-    "vitest": "^5.1.0"
+    "vitest": "^5.1.1"
   }
 }
