@@ -87,6 +87,7 @@ for (const route of [
   "POST /login/code",
   "DELETE /login",
   "GET /costs",
+  "GET /costs/months",
 ]) {
   api.route(route, handler.arn, auth);
 }

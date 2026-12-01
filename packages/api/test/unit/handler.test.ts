@@ -95,6 +95,7 @@ describe("access", () => {
 
   it("refuses the costs to users without the app's group", async () => {
     expect((await call("GET /costs", { groups: "[portfolio-tracker]" })).status).toBe(403);
+    expect((await call("GET /costs/months", { groups: "[portfolio-tracker]" })).status).toBe(403);
   });
 
   it("says why there are no costs while Cost Explorer is denied", async () => {
@@ -103,6 +104,7 @@ describe("access", () => {
     clearCostsCache();
     try {
       expect(await call("GET /costs", { groups: READ })).toEqual({ status: 200, body: { unavailable: NO_ACCESS } });
+      expect(await call("GET /costs/months", { groups: READ })).toEqual({ status: 200, body: { unavailable: NO_ACCESS } });
     } finally {
       ce.restore();
       clearCostsCache();

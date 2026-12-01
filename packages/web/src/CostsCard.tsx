@@ -1,11 +1,11 @@
 import { useState } from "react";
-import type { Costs, CostsAnswer } from "./api.ts";
+import type { Costs, CostsAnswer, MonthsCosts, MonthsCostsAnswer } from "./api.ts";
 import { time } from "./format.ts";
 import { CardHeader, Skeleton } from "./ui.tsx";
 import type { Polled } from "./usePoll.ts";
 
-/** The Claude Code instance's costs this month (Cost Explorer): month to date, by part and by day. */
-export function CostsCard({ costs: polled }: { costs: Polled<CostsAnswer> }) {
+/** The Claude Code instance's costs (Cost Explorer): this month to date, by part and by day; the previous months' totals. */
+export function CostsCard({ costs: polled, months }: { costs: Polled<CostsAnswer>; months: Polled<MonthsCostsAnswer> }) {
   const { data, error } = polled;
   const c = data && "unavailable" in data ? undefined : data;
   const unavailable = data && "unavailable" in data ? data.unavailable : undefined;
@@ -62,11 +62,12 @@ export function CostsCard({ costs: polled }: { costs: Polled<CostsAnswer> }) {
             </tbody>
           </table>
           <p className="muted small">
-            The instance's running time, disk and public IPv4 address, before tax; today's costs are partial. Cost Explorer, as of{" "}
-            {time(c.updatedAt / 1000)}.
+            Everything tagged as the instance's (running time, disk, public IPv4 address, data transfer), before tax; today's costs are
+            partial. Cost Explorer, as of {time(c.updatedAt / 1000)}.
           </p>
         </>
       )}
+      {months.data && "months" in months.data && <PreviousMonths m={months.data} money={money} />}
     </section>
   );
 }
@@ -120,5 +121,43 @@ function DailyBars({
         <span>{dayName(days.at(-1)!.date)}</span>
       </div>
     </figure>
+  );
+}
+
+/** The previous months' totals, newest first; months without costs left out. */
+function PreviousMonths({ m, money }: { m: MonthsCosts; money: (n: number) => string }) {
+  const months = m.months.filter((x) => x.amount >= 0.005).reverse();
+  if (months.length === 0) return null;
+  const max = Math.max(...months.map((x) => x.amount));
+  const name = (month: string) => new Date(`${month}-01T00:00:00Z`).toLocaleDateString([], { month: "long", year: "numeric", timeZone: "UTC" });
+  return (
+    <div className="previous-months">
+      <h3 className="small">Previous months</h3>
+      <table className="services" data-testid="costs-months">
+        <caption className="sr-only">The instance's costs in the previous months</caption>
+        <thead className="sr-only">
+          <tr>
+            <th>Month</th>
+            <th>Cost</th>
+          </tr>
+        </thead>
+        <tbody>
+          {months.map((x) => (
+            <tr key={x.month}>
+              <td>
+                <span className="service-name">
+                  {name(x.month)}
+                  {x.estimated && <span className="muted"> (not final yet)</span>}
+                </span>
+                <span className="share" aria-hidden="true">
+                  <span style={{ width: `${Math.max(1, (x.amount / max) * 100)}%` }} />
+                </span>
+              </td>
+              <td className="amount">{money(x.amount)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }

@@ -45,11 +45,14 @@ test("keeps the costs in the browser instead of asking again on the next visit",
   await page.goto("/");
   await expect(page.getByTestId("costs-total").or(page.getByTestId("costs-unavailable"))).toBeVisible({ timeout: 30_000 });
   test.skip(await page.getByTestId("costs-unavailable").isVisible(), "Cost Explorer not available");
+  await expect(page.getByTestId("costs-months")).toBeVisible({ timeout: 30_000 });
 
   const asked: string[] = [];
-  page.on("request", (r) => new URL(r.url()).pathname.endsWith("/costs") && asked.push(r.url()));
+  page.on("request", (r) => /\/costs(\/months)?$/.test(new URL(r.url()).pathname) && asked.push(r.url()));
   await page.reload();
-  await expect(page.getByTestId("costs-parts")).toBeVisible();
+  // costs-total, not costs-parts: the parts are empty on a new month's first day.
+  await expect(page.getByTestId("costs-total")).toBeVisible();
+  await expect(page.getByTestId("costs-months")).toContainText("October 2026");
   await expect(page.getByTestId("instance-state")).toBeVisible();
   expect(asked).toEqual([]);
 

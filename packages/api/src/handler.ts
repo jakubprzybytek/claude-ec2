@@ -10,7 +10,7 @@ import snoozeSh from "../../../remote/snooze.sh";
 import spawnSh from "../../../remote/spawn.sh";
 import statusSh from "../../../remote/status.sh";
 import { type Access, accessOf } from "./access.ts";
-import { cachedMonthCosts, NO_ACCESS } from "./costs.ts";
+import { cachedMonthCosts, cachedPreviousMonthsCosts, NO_ACCESS } from "./costs.ts";
 import { findInstance, HttpError, INSTANCE_TYPES, requireReachable, resize, ssmOnline, start, stop } from "./instance.ts";
 import { type RemoteResult, result, run, send } from "./remote.ts";
 
@@ -141,9 +141,13 @@ export const routes: Record<string, Route> = {
   // Without Cost Explorer access (yet) the answer says why, as a 200: the page shows it as a note, not as an error.
   "GET /costs": {
     access: "read",
-    run: () => cachedMonthCosts().catch((e: unknown) => (e instanceof HttpError && e.message === NO_ACCESS ? { unavailable: NO_ACCESS } : Promise.reject(e))),
+    run: () => cachedMonthCosts().catch(unavailable),
   },
+  // The previous months' totals: a request of its own, so the page can keep it longer (it hardly changes).
+  "GET /costs/months": { access: "read", run: () => cachedPreviousMonthsCosts().catch(unavailable) },
 };
+
+const unavailable = (e: unknown) => (e instanceof HttpError && e.message === NO_ACCESS ? { unavailable: NO_ACCESS } : Promise.reject(e));
 
 const respond = (statusCode: number, body: unknown): APIGatewayProxyResultV2 => ({
   statusCode,

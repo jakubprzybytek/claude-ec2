@@ -127,8 +127,17 @@ export interface Costs {
   currency: string;
   /** The Claude Code instance's costs month to date. */
   total: number;
-  /** Running time, disk, public IPv4; largest first. */
+  /** Running time, disk, public IPv4, other; largest first. */
   parts: { name: string; amount: number }[];
   days: { date: string; amount: number; estimated: boolean }[];
+  updatedAt: number;
+}
+
+/** GET /costs/months: the instance's total of each previous month (since October 2026), oldest first. */
+export type MonthsCostsAnswer = MonthsCosts | { unavailable: string };
+
+export interface MonthsCosts {
+  currency: string;
+  months: { month: string; amount: number; estimated: boolean }[];
   updatedAt: number;
 }

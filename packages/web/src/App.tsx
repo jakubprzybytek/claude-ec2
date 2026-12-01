@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
-import { APP_VERSION, api, type CostsAnswer, type Details, type Instance, type Session, type Status } from "./api.ts";
+import { APP_VERSION, api, type CostsAnswer, type Details, type MonthsCostsAnswer, type Instance, type Session, type Status } from "./api.ts";
 import { currentSession, logout, type Session as UserSession } from "./auth.ts";
 import { CommandCard } from "./CommandCard.tsx";
-import { COSTS_CACHE_KEY, costsFresh } from "./costsCache.ts";
+import { COSTS_CACHE_KEY, costsFresh, MONTHS_CACHE_KEY, monthsFresh } from "./costsCache.ts";
 import { CostsCard } from "./CostsCard.tsx";
 import { DetailsCard } from "./DetailsCard.tsx";
 import { InstanceCard } from "./InstanceCard.tsx";
@@ -58,6 +58,8 @@ function Dashboard({ email, onLogout }: { email: string; onLogout: () => void })
   // Cost Explorer data changes a few times a day and costs $0.01 a request: the last answer is kept in this browser
   // (localStorage) and used for COSTS_FRESH_MS; then once per visit, and on request (the card's refresh button).
   const costs = usePoll(() => api<CostsAnswer>("GET", "/costs"), undefined, true, COSTS_CACHE_KEY, costsFresh);
+  // The previous months' totals: a request of their own, kept for a day (MONTHS_FRESH_MS).
+  const months = usePoll(() => api<MonthsCostsAnswer>("GET", "/costs/months"), undefined, true, MONTHS_CACHE_KEY, monthsFresh);
 
   return (
     <div className="page">
@@ -93,7 +95,7 @@ function Dashboard({ email, onLogout }: { email: string; onLogout: () => void })
           </>
         )}
         {state === "stopped" && !status.stale && <p className="muted center">Start the instance to see its Claude Code sessions.</p>}
-        <CostsCard costs={costs} />
+        <CostsCard costs={costs} months={months} />
       </main>
       <footer className="muted small">
         {APP_VERSION} · <a href="https://github.com/jakubprzybytek/claude-ec2">source</a>

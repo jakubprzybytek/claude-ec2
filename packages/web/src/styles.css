@@ -587,3 +587,12 @@ button.refresh:hover {
   white-space: nowrap;
   padding-left: 14px;
 }
+
+.previous-months {
+  margin-top: 16px;
+}
+
+.previous-months h3 {
+  margin: 0 0 4px;
+  font-weight: 600;
+}

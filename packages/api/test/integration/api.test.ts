@@ -67,11 +67,24 @@ describe("API", () => {
       ctx.skip();
     }
     expect(r.body).toMatchObject({ month: new Date().toISOString().slice(0, 7), total: expect.any(Number), currency: expect.any(String) });
+    // Cost Explorer has no data of a new month for its first day or two.
+    if (r.body["total"] === 0 && new Date().getUTCDate() <= 2) return;
     // The Claude Code instance's costs only: it exists all month, so its disk shows up every month.
     expect(r.body["total"]).toBeGreaterThan(0);
     expect((r.body["parts"] as { name: string }[]).map((p) => p.name)).toContain("Disk");
     expect(r.body["days"]).toContainEqual(expect.objectContaining({ date: expect.any(String), amount: expect.any(Number) }));
     expect(r.body).not.toHaveProperty("services");
+  });
+
+  it("shows the instance's totals of the previous months", async (ctx) => {
+    const r = await call("GET", "/costs/months");
+    expect(r.status).toBe(200);
+    if (r.body["unavailable"]) ctx.skip();
+    const months = r.body["months"] as { month: string; amount: number }[];
+    // From October 2026, the instance's first month, to the previous month: the instance's disk costs every month.
+    expect(months[0]).toMatchObject({ month: "2026-10" });
+    expect(months.at(-1)!.month < new Date().toISOString().slice(0, 7)).toBe(true);
+    for (const m of months) expect(m.amount).toBeGreaterThan(0);
   });
 
   describe("on the instance (when it is running)", () => {
