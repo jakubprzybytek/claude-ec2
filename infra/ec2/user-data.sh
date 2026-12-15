@@ -62,6 +62,21 @@ SETUP
 chmod 755 /var/lib/cloud/scripts/per-boot/github-auth.sh
 /var/lib/cloud/scripts/per-boot/github-auth.sh || echo "WARNING: GitHub auth setup failed"
 
+# agent-playbook (rules and skills for Claude Code): clone and install it, then keep it current at every boot.
+# Runs after github-auth.sh (per-boot scripts run in name order); update.sh never touches local changes.
+cat > /var/lib/cloud/scripts/per-boot/zz-agent-playbook.sh <<'SETUP'
+#!/bin/bash
+set -euo pipefail
+sudo -u ubuntu -i bash -c '
+  if [ ! -d ~/agent-playbook/.git ]; then
+    gh repo clone jakubprzybytek/agent-playbook ~/agent-playbook && ~/agent-playbook/scripts/install.sh
+  else
+    ~/agent-playbook/scripts/update.sh
+  fi'
+SETUP
+chmod 755 /var/lib/cloud/scripts/per-boot/zz-agent-playbook.sh
+/var/lib/cloud/scripts/per-boot/zz-agent-playbook.sh || echo "WARNING: agent-playbook setup failed"
+
 # Claude Code never persists folder trust for $HOME, so pre-accept it before each session start
 cat > /usr/local/bin/claude-trust-home <<'PY'
 #!/usr/bin/env python3
