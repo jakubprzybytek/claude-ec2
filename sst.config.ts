@@ -14,7 +14,7 @@ export default $config({
     };
   },
   async run() {
-    // Every IAM role carries the repo's permissions boundary (aws-github-deploy standard, rule 8).
+    // Every IAM role carries the repo's permissions boundary (agent-playbook standards/ci-access.md, rule 8).
     const { accountId } = await aws.getCallerIdentity({});
     $transform(aws.iam.Role, (args) => {
       args.permissionsBoundary = `arn:aws:iam::${accountId}:policy/claude-ec2-Boundary`;

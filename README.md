@@ -2,12 +2,25 @@
 
 Control the Claude Code EC2 instance (eu-west-1, launch template `claude-code-ubuntu-arm`) from a browser, a phone or a terminal: see its state, start and stop it, postpone its auto-stop, run commands, and start or close Claude Code sessions that you then open in claude.ai/code or the Claude app.
 
-| | |
+## Layout
+
+| Folder | What it holds |
 |---|---|
-| Web app | https://claude-ec2.albedoonline.com (sign-in with the shared Cognito pool; group `claude-ec2`) |
-| CLI | [cli/](cli/README.md): the same from a terminal, plus `attach`, `shell`, `forward` and `launch` |
-| Instance-side scripts | [remote/](remote/README.md): shared by the web app and the CLI |
-| Development and delivery | [docs/development.md](docs/development.md) |
+| `packages/web`, `packages/api`, `infra/`, `sst.config.ts` | The web app: React site, Lambda API, SST stack (with the instance's launch template, `infra/ec2.ts`, and its setup script, `infra/ec2/user-data.sh`) |
+| [`cli/`](cli/README.md) | The CLI (Rust): the same from a terminal, plus `attach`, `shell`, `forward` and `launch` |
+| [`remote/`](remote/README.md) | The instance-side scripts, shared by the web app and the CLI |
+| `scripts/` | One-off setup with admin credentials (`setup-access.sh`) |
+
+## Documentation
+
+- [docs/development.md](docs/development.md): stages, running locally, tests, delivery, the launch template, deviations
+- [cli/README.md](cli/README.md): installing and using the CLI
+- [remote/README.md](remote/README.md): each instance-side script, its arguments and output
+- [infra/github/README.md](infra/github/README.md): the deploy role and its policies
+
+## Status
+
+Live at https://claude-ec2.albedoonline.com (sign-in with the shared Cognito pool; group `claude-ec2`). Open: the instance, its role and security group are still managed by hand ([docs/development.md](docs/development.md#deviations), "Not everything is in the stack yet").
 
 ## What the web app does
 

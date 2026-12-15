@@ -17,6 +17,6 @@ const ROOT_DOMAIN = "claude-ec2.albedoonline.com";
 export const domain = isProd ? ROOT_DOMAIN : `${$app.stage}.${ROOT_DOMAIN}`;
 
 // The API sits behind Cognito JWT authorization, so no request without a sign-in runs a function
-// (aws-app-guidelines: not a public entry point). Throttling still bounds a signed-in client gone wrong: the app
+// (agent-playbook standards/security.md: not a public entry point). Throttling still bounds a signed-in client gone wrong: the app
 // itself makes a few requests a minute while a page is open.
 export const apiThrottling = { throttlingRateLimit: 5, throttlingBurstLimit: 20 };

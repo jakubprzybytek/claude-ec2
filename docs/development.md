@@ -1,6 +1,6 @@
 # Development
 
-This app is developed and delivered per the [continuous-delivery standard](https://github.com/jakubprzybytek/agent-playbook/blob/main/skills/continuous-delivery/STANDARD.md), with the deviations listed at the end: no `dev` stage, every push to `main` goes through `int` to `prod`. This file holds what is specific to this app.
+This app is developed and delivered per the [delivery standard](https://github.com/jakubprzybytek/agent-playbook/blob/main/standards/delivery.md), with the deviations listed at the end: no `dev` stage, every push to `main` goes through `int` to `prod`. This file holds what is specific to this app.
 
 ## Stages
 
@@ -30,7 +30,7 @@ npm run dev -- --stage int        # sst dev: the function on your machine, the s
 
 **The tests only read.** The test user's group `claude-ec2-test` is read-only (`READ_ONLY_GROUPS`, `infra/stage.ts`): the API refuses it every action that changes something, before any AWS call, so a test can never stop the instance or spawn a session while it is in use. The integration tests check that refusal with requests that would be harmless even if they got through. Actions are covered by the unit tests with EC2 and SSM mocked; the instance-side scripts (`remote/`) by trying them on the instance (as root, the way SSM runs them: `base64 -w0 remote/x.sh | base64 -d | sudo bash -s -- args`), and by the CLI.
 
-Test user: `claude-ec2-test@albedoonline.com`, group `claude-ec2-test`, password in the SST secret `TestUserPassword` of `int`. Created once with admin credentials (`scripts/setup-access.sh`; the password is then set on the instance and stored with `sst secret set`, from the [test-user template](https://github.com/jakubprzybytek/agent-playbook/blob/main/skills/continuous-delivery/templates/test-user.md)).
+Test user: `claude-ec2-test@albedoonline.com`, group `claude-ec2-test`, password in the SST secret `TestUserPassword` of `int`. Created once with admin credentials (`scripts/setup-access.sh`; the password is then set on the instance and stored with `sst secret set`, from the [test-user template](https://github.com/jakubprzybytek/agent-playbook/blob/main/skills/sst-app/templates/test-user.md)).
 
 ## Delivery
 
@@ -44,10 +44,12 @@ Ask before pushing changes that touch data, resources holding data, access, or c
 
 ## The launch template
 
-`infra/ec2.ts` imports the hand-made template (`lt-09036c7e82f2ca477`, version 8) on prod, with `retainOnDelete` and `protect`. Its arguments must stay equal to the template's current version, or a deploy creates a new version (that is the way to change it: edit the arguments or `infra/ec2/user-data.sh`, and the deploy publishes the next version; set `description` to say what changed). A running instance is not affected: the setup script runs once, at an instance's first boot.
+`infra/ec2.ts` imports the hand-made template (`lt-09036c7e82f2ca477`, imported at version 8; each change since is a new version) on prod, with `retainOnDelete` and `protect`. Its arguments must stay equal to the template's current version, or a deploy creates a new version (that is the way to change it: edit the arguments or `infra/ec2/user-data.sh`, and the deploy publishes the next version; set `description` to say what changed). A running instance is not affected: the setup script runs once, at an instance's first boot.
+
+What the setup script installs: the tools (AWS CLI, GitHub CLI, Node.js, Claude Code), a swap file, the `claude-tmux` service (Claude Code in the tmux session `claude`) and the auto-stop timer (`claude-autostop`). It also writes two scripts that run at every boot (`/var/lib/cloud/scripts/per-boot/`): `github-auth.sh` signs `gh` and git in with the token from SSM, then `zz-agent-playbook.sh` clones [agent-playbook](https://github.com/jakubprzybytek/agent-playbook) to `~/agent-playbook` and installs it, or updates an existing checkout (`scripts/update.sh`, which never touches local changes).
 
 ## Deviations
 
 - **No `dev` stage.** Changes are tried out on `int` (`npm run deploy -- --stage int`) before a push, and the pipeline deploys `main` over it. One stage less to keep; a stage costs only cents, but `dev` would be a second copy of `int` controlling the same instance.
 - **The tests on `int` only read.** `int` controls the one real instance, which is in use while the pipeline runs, so the test user's group is read-only and the API refuses it every action that changes something. Actions are covered by unit tests with AWS mocked.
-- **Not everything is in the stack yet (phase 1).** The instance itself, its IAM role and instance profile `claude-code-ec2`, the security group `claude-code-no-inbound`, the key pair and the SSM parameter `/claude-code/github-token` are managed by hand. Phase 2 brings them in. The instance role is the hard part: it deploys every app from the instance, so it can't carry this app's permissions boundary (rule 8 of aws-github-deploy) and the deploy role must not be able to change it; that needs a decision first.
+- **Not everything is in the stack yet (phase 1).** The instance itself, its IAM role and instance profile `claude-code-ec2`, the security group `claude-code-no-inbound`, the key pair and the SSM parameter `/claude-code/github-token` are managed by hand. Phase 2 brings them in. The instance role is the hard part: it deploys every app from the instance, so it can't carry this app's permissions boundary (rule 8 of the CI access standard) and the deploy role must not be able to change it; that needs a decision first.

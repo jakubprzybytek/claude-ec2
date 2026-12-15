@@ -1,6 +1,6 @@
 # GitHub Actions deploy role
 
-This repo deploys to AWS following the [aws-github-deploy standard](https://github.com/jakubprzybytek/agent-playbook/blob/main/skills/aws-github-deploy/STANDARD.md).
+This repo deploys to AWS following the [CI access standard](https://github.com/jakubprzybytek/agent-playbook/blob/main/standards/ci-access.md).
 
 | | |
 |---|---|
@@ -49,7 +49,7 @@ No tables, buckets, queues or topics: the app has none.
 From the repo root, with admin credentials (`aws login`):
 
 ```sh
-~/.claude/skills/aws-github-deploy/scripts/setup-role.sh claude-ec2
+~/.claude/skills/sst-app/scripts/setup-role.sh claude-ec2
 ```
 
 The script is safe to re-run: it renders the documents, publishes new versions of the policy and the boundary, updates the trust policy and tags, and sets the GitHub secret and variable.

@@ -3,7 +3,7 @@
 # gh (logged in). From the repo root:
 #   AWS_PROFILE=<admin profile> bash scripts/setup-access.sh <your Cognito username / email>
 #
-# 1. The GitHub deploy role per the aws-github-deploy standard (the same steps as agent-playbook's setup-role.sh):
+# 1. The GitHub deploy role per the agent-playbook CI access standard, standards/ci-access.md (the same steps as agent-playbook's setup-role.sh):
 #    immutable OIDC subject for the repo, policies claude-ec2-Boundary and claude-ec2-Deployment from infra/github/,
 #    role GitHub-claude-ec2 trusting only this repo, SST-Deployment + claude-ec2-Deployment attached, GitHub secret
 #    AWS_ACCOUNT_ID and variable AWS_REGION. Shows the plan first and changes nothing without a yes.
