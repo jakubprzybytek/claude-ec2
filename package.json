@@ -20,9 +20,9 @@
     "test:e2e": "playwright test -c packages/web/playwright.config.ts"
   },
   "devDependencies": {
-    "@biomejs/biome": "^2.6.10",
-    "@playwright/test": "^1.65.2",
-    "@types/aws-lambda": "^8.10.164",
+    "@biomejs/biome": "^2.6.11",
+    "@playwright/test": "^1.66.0",
+    "@types/aws-lambda": "^8.10.165",
     "@types/node": "^24.19.2",
     "aws-sdk-client-mock": "^4.1.0",
     "sst": "^4.17.2",
