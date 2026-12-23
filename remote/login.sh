@@ -105,7 +105,13 @@ elif action == "code":
     restarted = False
     if s.get("loggedIn") and not main_running():
         restarted = subprocess.run(["systemctl", "restart", "claude-tmux.service"], capture_output=True).returncode == 0
-    print(json.dumps({"loggedIn": bool(s.get("loggedIn")), "loginExpiresAt": s.get("loginExpiresAt"), "mainRestarted": restarted}))
+    # The spawned sessions saved before the stop exited at boot too (logged out): bring them back.
+    restored = []
+    if s.get("loggedIn") and os.path.exists("/usr/local/bin/claude-sessions"):
+        r = as_ubuntu("/usr/local/bin/claude-sessions", "restore")
+        restored = [l.split()[1] for l in r.stdout.splitlines() if l.startswith("restored ")]
+    print(json.dumps({"loggedIn": bool(s.get("loggedIn")), "loginExpiresAt": s.get("loginExpiresAt"),
+                      "mainRestarted": restarted, "restored": restored}))
 
 else:
     fail("usage: login.sh start | code <base64 code> | cancel")

@@ -21,7 +21,7 @@ export const launchTemplate = isProd
         // takes the default version.
         updateDefaultVersion: true,
         // The description of the current version; a change here goes into the next version.
-        description: "Cost tag sst:app on the instance, its volume and network interface",
+        description: "Sessions kept across stops (claude-sessions)",
         imageId: "resolve:ssm:/aws/service/canonical/ubuntu/server/24.04/stable/current/arm64/hvm/ebs-gp3/ami-id",
         instanceType: "t4g.medium",
         keyName: "aws-vscs",

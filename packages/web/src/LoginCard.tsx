@@ -25,6 +25,8 @@ interface CodeAnswer {
   loggedIn: boolean;
   loginExpiresAt: string | null;
   mainRestarted: boolean;
+  /** Spawned sessions saved before the last stop and started again after the login. */
+  restored?: string[];
 }
 
 /**
@@ -60,7 +62,10 @@ export function LoginCard({ auth, now, open, onClose, onLoggedIn }: { auth: Auth
       const r = await api<CodeAnswer>("POST", "/login/code", { code: code.trim() });
       setUrl(undefined);
       if (r.loggedIn) {
-        setDone(r.mainRestarted ? "Logged in. The main session has been restarted." : "Logged in.");
+        const parts = ["Logged in."];
+        if (r.mainRestarted) parts.push("The main session has been restarted.");
+        if (r.restored?.length) parts.push(`Sessions restored: ${r.restored.join(", ")}.`);
+        setDone(parts.join(" "));
         onLoggedIn();
       } else {
         setError("The login ended, but Claude Code still says it is not logged in. Try again.");

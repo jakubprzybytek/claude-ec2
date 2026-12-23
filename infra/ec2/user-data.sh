@@ -106,8 +106,8 @@ Type=forking
 User=ubuntu
 WorkingDirectory=/home/ubuntu
 ExecStartPre=-/usr/local/bin/claude-trust-home
-# Resume the most recent conversation; start a new one if there is none
-ExecStart=/usr/bin/tmux new-session -d -s claude "bash -lc '/home/ubuntu/.local/bin/claude --continue || /home/ubuntu/.local/bin/claude; exec bash -l'"
+# Resume the main session's own last conversation (saved by claude-sessions); without one, the most recent here
+ExecStart=/usr/bin/tmux new-session -d -s claude "bash -lc '/usr/local/bin/claude-sessions main; exec bash -l'"
 ExecStop=/usr/bin/tmux kill-session -t claude
 # An OOM kill of one process (e.g. claude) must not take down the whole session
 OOMPolicy=continue
@@ -120,6 +120,156 @@ UNIT
 systemctl daemon-reload
 systemctl enable claude-tmux.service
 systemctl start claude-tmux.service
+
+# --- BEGIN claude-sessions ---
+# Sessions across stops: save the main and spawned Claude Code sessions (every 5 min and when the instance stops),
+# restore them at boot. To install on a running instance, run this block alone as root (docs/development.md).
+cat > /usr/local/bin/claude-sessions <<'PY'
+#!/usr/bin/env python3
+"""Keep Claude Code sessions across instance stops. Runs as ubuntu.
+  main             exec Claude Code for the main tmux session "claude": resume its saved conversation, else --continue
+  restore          start each saved spawned session (tmux cc-<name>) that is not running, resuming its conversation
+  save [--stopping] write the running sessions to the state file (from a timer, and when the instance stops)
+State: ~/.local/state/claude-ec2/sessions.json, {"main": {folder, conversation}, "spawned": [{name, folder, conversation}]}
+"""
+import glob, json, os, re, shlex, subprocess, sys
+
+HOME = os.path.expanduser("~")
+CLAUDE = f"{HOME}/.local/bin/claude"
+STATE = f"{HOME}/.local/state/claude-ec2/sessions.json"
+NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,39}")
+UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+
+def load():
+    try:
+        with open(STATE) as f:
+            d = json.load(f)
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+def valid(e, spawned):
+    """A saved session that can be resumed: sane name, a folder under $HOME, a conversation on disk."""
+    if not isinstance(e, dict) or (spawned and not NAME.fullmatch(str(e.get("name", "")))):
+        return False
+    folder, cid = str(e.get("folder", "")), str(e.get("conversation", ""))
+    return ((folder == HOME or folder.startswith(HOME + "/")) and os.path.isdir(folder)
+            and UUID.fullmatch(cid) is not None and bool(glob.glob(f"{HOME}/.claude/projects/*/{cid}.jsonl")))
+
+def tmux(*args):
+    return subprocess.run(["tmux", *args], capture_output=True, text=True)
+
+def live():
+    """Running Claude Code processes by tmux session (each describes itself in ~/.claude/sessions/<pid>.json)."""
+    out = {}
+    for path in glob.glob(f"{HOME}/.claude/sessions/[0-9]*.json"):
+        try:
+            with open(path) as f:
+                p = json.load(f)
+        except (OSError, ValueError):
+            continue
+        if isinstance(p.get("pid"), int) and os.path.exists(f"/proc/{p['pid']}") and p.get("tmux") and p.get("sessionId"):
+            out[p["tmux"].split(":", 1)[0]] = {"folder": p.get("cwd") or HOME, "conversation": p["sessionId"]}
+    return out
+
+def logged_in():
+    r = subprocess.run([CLAUDE, "auth", "status"], capture_output=True, text=True, timeout=30)
+    try:
+        return bool(json.loads(r.stdout).get("loggedIn"))
+    except ValueError:
+        return False
+
+cmd = sys.argv[1] if len(sys.argv) > 1 else ""
+
+if cmd == "main":
+    m = load().get("main")
+    if valid(m, False):
+        os.chdir(m["folder"])
+        os.execv(CLAUDE, [CLAUDE, "--resume", m["conversation"]])
+    os.execv("/bin/bash", ["bash", "-c", f"{shlex.quote(CLAUDE)} --continue || {shlex.quote(CLAUDE)}"])
+
+elif cmd == "restore":
+    for e in load().get("spawned") or []:
+        if not valid(e, True):
+            print(f"skipped (not resumable): {json.dumps(e)}")
+            continue
+        session = f"cc-{e['name']}"
+        if tmux("has-session", "-t", f"={session}").returncode == 0:
+            continue
+        run = [CLAUDE, "--remote-control", e["name"], "--resume", e["conversation"]]
+        r = tmux("new-session", "-d", "-s", session, "-c", e["folder"], "-x", "200", "-y", "50",
+                 "bash -lc " + shlex.quote(shlex.join(run)))
+        if r.returncode == 0:
+            tmux("set-option", "-t", f"={session}:", "@conversation", e["conversation"])
+            print(f"restored {e['name']} ({e['folder']}, {e['conversation']})")
+        else:
+            print(f"failed to restore {e['name']}: {r.stderr.strip()}")
+
+elif cmd == "save":
+    if "--stopping" not in sys.argv:
+        # Not while booting or shutting down, nor before this boot's restore: the sessions are not all up then.
+        state = subprocess.run(["systemctl", "is-system-running"], capture_output=True, text=True).stdout.strip()
+        restored = subprocess.run(["systemctl", "is-active", "--quiet", "claude-sessions.service"]).returncode == 0
+        if state not in ("running", "degraded") or not restored:
+            sys.exit(0)
+    # Logged out, Claude Code exits at once: keep the saved sessions for after the login (remote/login.sh restores them).
+    if not logged_in():
+        print("not logged in: kept the saved sessions")
+        sys.exit(0)
+    procs, old = live(), load()
+    main = procs.get("claude") or old.get("main")  # the main session always comes back: keep its last conversation
+    spawned = [{"name": s[3:], **p} for s, p in sorted(procs.items()) if s.startswith("cc-")]
+    os.makedirs(os.path.dirname(STATE), exist_ok=True)
+    with open(STATE + ".tmp", "w") as f:
+        json.dump({"main": main, "spawned": spawned}, f, indent=2)
+    os.replace(STATE + ".tmp", STATE)
+
+else:
+    print(__doc__, file=sys.stderr)
+    sys.exit(2)
+PY
+chmod 755 /usr/local/bin/claude-sessions
+cat > /etc/systemd/system/claude-sessions.service <<'UNIT'
+[Unit]
+Description=Restore the saved Claude Code sessions at boot, save them when the instance stops
+# Stopped before claude-tmux (reverse order), so the save at stop still sees every session
+After=claude-tmux.service
+Wants=claude-tmux.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+User=ubuntu
+ExecStart=/usr/local/bin/claude-sessions restore
+ExecStop=/usr/local/bin/claude-sessions save --stopping
+TimeoutStopSec=60
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+cat > /etc/systemd/system/claude-sessions-save.service <<'UNIT'
+[Unit]
+Description=Save the running Claude Code sessions
+
+[Service]
+Type=oneshot
+User=ubuntu
+ExecStart=/usr/local/bin/claude-sessions save
+UNIT
+cat > /etc/systemd/system/claude-sessions-save.timer <<'UNIT'
+[Unit]
+Description=Save the running Claude Code sessions every 5 minutes
+
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=5min
+
+[Install]
+WantedBy=timers.target
+UNIT
+systemctl daemon-reload
+systemctl enable --now claude-sessions.service claude-sessions-save.timer
+# --- END claude-sessions ---
 
 # Auto-stop fuse: stop the instance when Claude Code is idle, or after a max uptime
 cat > /etc/default/claude-autostop <<'CONF'

@@ -60,6 +60,6 @@ r = subprocess.run(["tmux", "new-session", "-d", "-s", session, "-c", folder, "-
                     "bash -lc " + shlex.quote(shlex.join(cmd))], capture_output=True, text=True)
 if r.returncode != 0:
     fail(f"tmux: {r.stderr.strip()}", 1)
-subprocess.run(["tmux", "set-option", "-t", f"={session}", "@conversation", conversation], capture_output=True)
+subprocess.run(["tmux", "set-option", "-t", f"={session}:", "@conversation", conversation], capture_output=True)
 print(json.dumps({"name": name, "folder": folder, "conversation": conversation, "forkedFrom": None if fork == "-" else fork}))
 PY

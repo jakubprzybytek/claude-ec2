@@ -16,7 +16,7 @@ Callers validate the arguments too; the scripts check them again, since they run
 | `conversations.sh` | `[days]` | JSON: recent conversations (to fork) and the folders a session can start in |
 | `spawn.sh` | `<name> <folder> [<conversation id to fork> \| -] [<base64 first prompt>]` | JSON: the new session |
 | `close.sh` | `<name>` | a line of text |
-| `login.sh` | `start` \| `code <base64 code>` \| `cancel` | JSON: the claude.ai sign-in URL; then whether Claude Code is logged in and if the main session was restarted |
+| `login.sh` | `start` \| `code <base64 code>` \| `cancel` | JSON: the claude.ai sign-in URL; then whether Claude Code is logged in, if the main session was restarted, and the spawned sessions restored |
 
 Spawned sessions run `claude --remote-control <name>` in a tmux session `cc-<name>` as `ubuntu`, so they show up
 in claude.ai/code and the Claude app. Each gets a preset conversation id (`--session-id`), kept in the tmux option
@@ -25,5 +25,15 @@ in claude.ai/code and the Claude app. Each gets a preset conversation id (`--ses
 Claude Code's login (claude.ai) lasts about a month; then no session starts until it is renewed. `login.sh` renews it
 without a terminal: `start` runs `claude auth login` as `ubuntu` in the tmux session `login-claude` and prints its
 sign-in URL; after signing in there, claude.ai shows a code, which `code` types in. When the login succeeds and the
-main session is not running (it exits at boot when logged out), `code` restarts `claude-tmux.service`. Spawned
-sessions that exited are not restarted: close them and start new ones.
+main session is not running (it exits at boot when logged out), `code` restarts `claude-tmux.service`, then starts
+the saved spawned sessions again (`claude-sessions restore`, below).
+
+## Sessions across stops
+
+The instance keeps its sessions when it stops (`claude-sessions`, installed by `infra/ec2/user-data.sh`): every 5
+minutes and when the instance stops, the running sessions are saved to `~/.local/state/claude-ec2/sessions.json`
+(each one's folder and its current conversation, which changes on `/clear`). At boot the main session resumes its
+own last conversation (`claude --resume <id>`, so it is no longer whichever conversation in `~` ran last), and each
+spawned session comes back as `cc-<name>` with `claude --remote-control <name> --resume <id>`: the same conversation,
+under a new claude.ai link. A session that was closed, or that ended (`/exit`), is not saved and does not come back.
+While Claude Code is logged out nothing is saved, so the sessions come back after the login.
