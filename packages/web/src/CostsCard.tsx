@@ -1,10 +1,11 @@
 import { useState } from "react";
 import type { Costs, CostsAnswer, MonthsCosts, MonthsCostsAnswer } from "./api.ts";
+import { monthForecast } from "./costsForecast.ts";
 import { time } from "./format.ts";
 import { CardHeader, Skeleton } from "./ui.tsx";
 import type { Polled } from "./usePoll.ts";
 
-/** The Claude Code instance's costs (Cost Explorer): this month to date, by part and by day; the previous months' totals. */
+/** The Claude Code instance's costs (Cost Explorer): this month to date, by part and by day; each month's total, this one with its forecast. */
 export function CostsCard({ costs: polled, months }: { costs: Polled<CostsAnswer>; months: Polled<MonthsCostsAnswer> }) {
   const { data, error } = polled;
   const c = data && "unavailable" in data ? undefined : data;
@@ -67,7 +68,7 @@ export function CostsCard({ costs: polled, months }: { costs: Polled<CostsAnswer
           </p>
         </>
       )}
-      {months.data && "months" in months.data && <PreviousMonths m={months.data} money={money} />}
+      <ByMonth current={c} previous={months.data && "months" in months.data ? months.data : undefined} money={money} />
     </section>
   );
 }
@@ -124,17 +125,19 @@ function DailyBars({
   );
 }
 
-/** The previous months' totals, newest first; months without costs left out. */
-function PreviousMonths({ m, money }: { m: MonthsCosts; money: (n: number) => string }) {
-  const months = m.months.filter((x) => x.amount >= 0.005).reverse();
-  if (months.length === 0) return null;
-  const max = Math.max(...months.map((x) => x.amount));
+/** Each month's total, newest first: this month so far with its forecast, then the previous ones (without costs left out). */
+function ByMonth({ current, previous, money }: { current: Costs | undefined; previous: MonthsCosts | undefined; money: (n: number) => string }) {
+  const months = (previous?.months ?? []).filter((x) => x.amount >= 0.005 && x.month !== current?.month).reverse();
+  const forecast = current && monthForecast(current);
+  if (months.length === 0 && !current) return null;
+  const max = Math.max(...months.map((x) => x.amount), current?.total ?? 0, forecast ?? 0, 0.01);
   const name = (month: string) => new Date(`${month}-01T00:00:00Z`).toLocaleDateString([], { month: "long", year: "numeric", timeZone: "UTC" });
+  const bar = (amount: number) => `${Math.max(1, (amount / max) * 100)}%`;
   return (
     <div className="previous-months">
-      <h3 className="small">Previous months</h3>
+      <h3 className="small">By month</h3>
       <table className="services" data-testid="costs-months">
-        <caption className="sr-only">The instance's costs in the previous months</caption>
+        <caption className="sr-only">The instance's costs by month: this month so far and its forecast, then the previous months</caption>
         <thead className="sr-only">
           <tr>
             <th>Month</th>
@@ -142,6 +145,30 @@ function PreviousMonths({ m, money }: { m: MonthsCosts; money: (n: number) => st
           </tr>
         </thead>
         <tbody>
+          {current && (
+            <tr data-testid="costs-current-month">
+              <td>
+                <span className="service-name">
+                  {name(current.month)}
+                  <span className="muted"> (so far)</span>
+                </span>
+                <span className="share" aria-hidden="true">
+                  {/* The forecast as a pale bar, the month to date over it. */}
+                  <span className="forecast" style={{ width: bar(forecast ?? current.total) }}>
+                    <span style={{ width: `${(forecast ?? 0) > 0 ? (current.total / forecast!) * 100 : 100}%` }} />
+                  </span>
+                </span>
+              </td>
+              <td className="amount">
+                {money(current.total)}
+                {forecast !== undefined && (
+                  <div className="muted small" data-testid="costs-forecast">
+                    forecast {money(forecast)}
+                  </div>
+                )}
+              </td>
+            </tr>
+          )}
           {months.map((x) => (
             <tr key={x.month}>
               <td>
@@ -150,7 +177,7 @@ function PreviousMonths({ m, money }: { m: MonthsCosts; money: (n: number) => st
                   {x.estimated && <span className="muted"> (not final yet)</span>}
                 </span>
                 <span className="share" aria-hidden="true">
-                  <span style={{ width: `${Math.max(1, (x.amount / max) * 100)}%` }} />
+                  <span style={{ width: bar(x.amount) }} />
                 </span>
               </td>
               <td className="amount">{money(x.amount)}</td>
@@ -158,6 +185,7 @@ function PreviousMonths({ m, money }: { m: MonthsCosts; money: (n: number) => st
           ))}
         </tbody>
       </table>
+      {forecast !== undefined && <p className="muted small">The forecast assumes the rest of the month costs what its whole days so far cost on average.</p>}
     </div>
   );
 }

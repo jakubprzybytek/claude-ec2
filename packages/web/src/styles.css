@@ -582,6 +582,11 @@ button.refresh:hover {
   background: var(--muted);
 }
 
+/* This month's bar: the forecast, pale, with the month to date over it. */
+.share .forecast {
+  background: color-mix(in srgb, var(--muted) 30%, transparent);
+}
+
 .services .amount {
   text-align: right;
   white-space: nowrap;
